@@ -1,0 +1,175 @@
+name: Android Release (APK & AAB)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Label versi rilis (contoh: v1.0.0). Kosongkan untuk otomatis."
+        required: false
+        default: ""
+      publish_github_release:
+        description: "Publikasikan langsung ke GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Signed Release APK & AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version tag
+        id: version
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.release_version }}" ]]; then
+            TAG="${{ inputs.release_version }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          SAFE_TAG="$(echo "$TAG" | tr -cd '[:alnum:]._-')"
+          if [[ -z "$SAFE_TAG" ]]; then
+            SAFE_TAG="v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$SAFE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK 36.1 & accept licenses
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36" "platforms;android-36.1" || \
+              "$SDKMANAGER" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Prepare debug keystore for unit tests
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
+          if [[ -n "$SECRET_KEYSTORE_B64" && -n "$SECRET_STORE_PASS" && -n "$SECRET_KEY_PASS" ]]; then
+            echo "$SECRET_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
+            echo "mode=production" >> "$GITHUB_OUTPUT"
+          else
+            EPHEMERAL_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$EPHEMERAL_PASS"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$EPHEMERAL_PASS" \
+              -alias upload \
+              -keypass "$EPHEMERAL_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=LiquidGlass Release,O=LiquidGlass,C=ID"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Build signed Release APK & AAB
+        run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Package release outputs and checksums
+        run: |
+          mkdir -p release-dist
+          TAG="${{ steps.version.outputs.tag }}"
+          APK_SRC="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          AAB_SRC="$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)"
+
+          if [[ -z "$APK_SRC" || -z "$AAB_SRC" ]]; then
+            echo "Release APK or AAB not found!"
+            exit 1
+          fi
+
+          cp "$APK_SRC" "release-dist/LiquidGlass-${TAG}-release.apk"
+          cp "$AAB_SRC" "release-dist/LiquidGlass-${TAG}-release.aab"
+          (cd release-dist && sha256sum *.apk *.aab > SHA256SUMS.txt)
+          ls -lh release-dist
+
+      - name: Upload Release APK & AAB artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidGlass-${{ steps.version.outputs.tag }}-release
+          path: release-dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' || inputs.publish_github_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: LiquidGlass ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release-dist/*.apk
+            release-dist/*.aab
+            release-dist/SHA256SUMS.txt
+
+      - name: Write build summary
+        if: always()
+        run: |
+          {
+            echo "## LiquidGlass Android Release (${{ steps.version.outputs.tag }})"
+            echo "- **Signing Mode:** \`${{ steps.signing.outputs.mode }}\`"
+            if [[ "${{ steps.signing.outputs.mode }}" == "ephemeral" ]]; then
+              echo "- **Catatan Keystore:** Build ditandatangani dengan keystore otomatis sementara agar siap diinstal. Untuk update rilis konsisten / Play Store, tambahkan Repository Secrets: \`KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, dan \`KEY_PASSWORD\` (dengan alias \`upload\`)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup keystores from runner
+        if: always()
+        run: rm -f "${{ github.workspace }}/my-upload-key.jks" debug.keystore

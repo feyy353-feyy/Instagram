@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">LiquidGlass</string>
+    <string name="accessibility_service_label">LiquidGlass untuk Instagram</string>
+    <string name="accessibility_service_description">Mendeteksi saat aplikasi Instagram resmi dibuka agar overlay Liquid Glass Bottom Bar muncul otomatis di atas Instagram, dan meneruskan ketukan tab ke Instagram. Tidak membaca pesan, kata sandi, atau data pribadi Anda.</string>
+
+    <string name="header_title">LiquidGlass</string>
+    <string name="header_subtitle">Kustomisasi Bottom Bar Instagram Resmi</string>
+
+    <string name="status_active_ig">Siap di Instagram</string>
+    <string name="status_active_test">Overlay Uji Aktif</string>
+    <string name="status_inactive">Overlay Nonaktif</string>
+    <string name="status_ig_detected">Instagram sedang aktif di layar</string>
+
+    <string name="action_enable_overlay">Aktifkan Liquid Glass</string>
+    <string name="action_disable_overlay">Matikan Overlay</string>
+    <string name="action_open_instagram">Buka Instagram</string>
+    <string name="action_test_overlay">Tampilkan di Semua Layar (Uji &amp; Kalibrasi)</string>
+    <string name="action_test_overlay_desc">Tampilkan kapsul Liquid Glass asli melayang sekarang untuk menguji blur &amp; posisi sebelum membuka Instagram.</string>
+    <string name="msg_instagram_not_installed">Aplikasi Instagram (com.instagram.android) belum terpasang di perangkat ini. Gunakan Mode Uji Overlay untuk mencoba langsung.</string>
+    <string name="msg_overlay_permission_required">Aktifkan izin \"Tampilkan di atas aplikasi lain\" terlebih dahulu.</string>
+
+    <string name="section_permissions">Izin Sistem Wajib</string>
+    <string name="perm_overlay_title">Izin Overlay (Tampilkan di Atas Aplikasi)</string>
+    <string name="perm_overlay_desc">Diperlukan agar efek kaca cair bisa muncul melayang tepat di atas bottom bar Instagram.</string>
+    <string name="perm_accessibility_title">Deteksi Otomatis Instagram</string>
+    <string name="perm_accessibility_desc">Menampilkan Liquid Glass otomatis saat membuka Instagram dan menyembunyikannya saat keluar.</string>
+    <string name="perm_ig_installed_title">Aplikasi Instagram Resmi</string>
+    <string name="perm_ig_installed_yes">Terpasang (com.instagram.android)</string>
+    <string name="perm_ig_installed_no">Belum terpasang di perangkat ini</string>
+    <string name="badge_granted">Aktif</string>
+    <string name="badge_grant_action">Aktifkan</string>
+
+    <string name="section_interaction_mode">Mode Interaksi di Instagram</string>
+    <string name="mode_passthrough_title">Glass Skin (Tembus Sentuhan)</string>
+    <string name="mode_passthrough_desc">Efek Liquid Glass + blur perangkat keras melapisi bottom bar IG. Sentuhan tembus 100% ke tombol IG asli.</string>
+    <string name="mode_interactive_title">Interactive Liquid Bar (5 Tab)</string>
+    <string name="mode_interactive_desc">Kapsul Liquid Glass lengkap dengan 5 ikon &amp; tetesan cair yang bisa digeser untuk mengontrol tab IG asli.</string>
+
+    <string name="section_shader_presets">Preset &amp; Shader AGSL</string>
+    <string name="param_cross_blur">Cross-Window Blur (Android 12+)</string>
+    <string name="param_refraction">Refraksi Lensa &amp; Tetesan</string>
+    <string name="param_chromatic">Dispersi Prismatik RGB</string>
+    <string name="param_specular">Kilau Specular Bevel</string>
+    <string name="param_tint">Opasitas Kaca Gelap</string>
+
+    <string name="section_calibration">Kalibrasi Posisi di Instagram</string>
+    <string name="calib_bottom_offset">Jarak dari Bawah Layar</string>
+    <string name="calib_bar_height">Tinggi Kapsul</string>
+    <string name="calib_horizontal_margin">Margin Kiri &amp; Kanan</string>
+    <string name="calib_corner_radius">Kelengkungan Sudut</string>
+    <string name="action_reset_defaults">Reset Pengaturan Default</string>
+
+    <string name="tab_control">Kontrol</string>
+    <string name="tab_shader">Shader</string>
+    <string name="tab_calibrate">Kalibrasi</string>
+
+    <string name="notif_channel_name">LiquidGlass Overlay</string>
+    <string name="notif_title">LiquidGlass untuk Instagram Aktif</string>
+    <string name="notif_text_ig">Otomatis melapisi bottom bar saat Instagram dibuka</string>
+    <string name="notif_text_test">Mode uji aktif di semua layar</string>
+    <string name="notif_action_stop">Matikan</string>
+
+    <string name="nav_home">Beranda</string>
+    <string name="nav_reels">Reels</string>
+    <string name="nav_messages">Pesan</string>
+    <string name="nav_search">Cari</string>
+    <string name="nav_profile">Profil</string>
+    <string name="preview_caption">Pratinjau Langsung AGSL — Geser jari di atas kapsul</string>
+</resources>

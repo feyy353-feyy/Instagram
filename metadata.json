@@ -1,0 +1,6 @@
+{
+  "name": "LiquidGlass",
+  "description": "Companion customizer APK that layers a hardware-blurred AGSL Liquid Glass bottom navigation bar directly over the official Instagram app (com.instagram.android) with automatic foreground detection, interactive tab dispatch, and real-time geometry calibration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
