@@ -2,6 +2,9 @@ name: Android Release (APK & AAB)
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - "v*"
   workflow_dispatch:
@@ -147,10 +150,11 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag' || inputs.publish_github_release == true
+        if: github.event_name == 'push' || inputs.publish_github_release == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: LiquidGlass ${{ steps.version.outputs.tag }}
           generate_release_notes: true
           make_latest: true
