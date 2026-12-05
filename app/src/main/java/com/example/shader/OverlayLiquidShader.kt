@@ -7,16 +7,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ShaderBrush
 
 /**
- * Self-contained AGSL RuntimeShader designed specifically for translucent Android
- * System Overlay windows layered directly on top of the official Instagram app.
+ * Self-contained AGSL RuntimeShader designed for translucent Android System Overlay windows
+ * layered directly over the official Instagram app's bottom navigation bar.
  *
- * Unlike a RenderEffect (which only sees Views inside the same app process),
- * this ShaderBrush outputs premultiplied translucent RGBA directly over Android 12+
- * SurfaceFlinger's real cross-window blurred Instagram backdrop:
- *  - Analytical rounded-capsule SDF bevel lighting & Fresnel rim glow
- *  - Iridescent RGB chromatic dispersion shimmer along curved glass edges
- *  - Animated upper glass meniscus & bottom internal reflection bounce
- *  - Interactive convex liquid droplet lens around the active/dragged tab
+ * Supports both:
+ *  - Full Clean Replacement mode (high frosted obsidian glass density + high cross-window blur
+ *    so Instagram's underlying flat icons completely disappear with zero ghosting/double icons,
+ *    while ambient feed light, prismatic Fresnel rims, and convex droplet refraction shine).
+ *  - Passthrough Glass Skin mode (ultra-clear optical bevel & prismatic gloss over native IG icons).
  */
 object OverlayLiquidShader {
 
@@ -65,9 +63,13 @@ object OverlayLiquidShader {
             float bevelT = 1.0 - clamp(edgeDepth / bevelW, 0.0, 1.0);
             float lensCurve = bevelT * bevelT * (3.0 - 2.0 * bevelT);
 
-            // Base translucent crystal obsidian glass fill (lets real blurred IG shine through)
-            half3 baseTint = half3(0.05, 0.07, 0.11);
-            float baseAlpha = clamp(tintAlpha * 0.88 + lensCurve * 0.18 * refraction, 0.06, 0.82);
+            // Rich deep-crystal obsidian gradient base; high tintAlpha cleanly erases underlying IG icons
+            float verticalGrad = clamp((p.y / max(halfSize.y, 1.0)) * 0.5 + 0.5, 0.0, 1.0);
+            half3 topTint = half3(0.095, 0.112, 0.155);
+            half3 botTint = half3(0.045, 0.055, 0.082);
+            half3 baseTint = mix(topTint, botTint, half(verticalGrad));
+
+            float baseAlpha = clamp(tintAlpha * 0.96 + lensCurve * 0.14 * refraction, 0.06, 0.95);
 
             // Directional studio light + animated liquid caustic sweep
             float2 topLight = normalize(float2(-0.26, -0.96));
@@ -78,8 +80,8 @@ object OverlayLiquidShader {
 
             // Crisp Fresnel rim + curved glass bevel internal reflection
             float outerRim = 1.0 - smoothstep(0.0, 2.8, edgeDepth);
-            float innerBevel = (1.0 - smoothstep(0.0, 16.0, edgeDepth)) * 0.34;
-            float fresnel = (outerRim * (0.48 + 0.82 * topSpec + botSpec) + innerBevel * (0.45 + 0.65 * topSpec)) * specular * sweep;
+            float innerBevel = (1.0 - smoothstep(0.0, 16.0, edgeDepth)) * 0.36;
+            float fresnel = (outerRim * (0.50 + 0.82 * topSpec + botSpec) + innerBevel * (0.46 + 0.65 * topSpec)) * specular * sweep;
 
             // Prismatic chromatic dispersion along the curved bevel edge
             float phase = p.x * 0.022 + p.y * 0.035 - time * 0.9;
@@ -92,12 +94,12 @@ object OverlayLiquidShader {
 
             // Soft upper liquid meniscus sheen across top curve
             float meniscus = (1.0 - smoothstep(-halfSize.y, 2.0, p.y)) *
-                (1.0 - smoothstep(0.0, halfSize.y, abs(p.y))) * 0.16 * specular;
+                (1.0 - smoothstep(0.0, halfSize.y, abs(p.y))) * 0.18 * specular;
 
-            half3 rgb = baseTint + rimCol * half(fresnel * 0.95) + half3(0.86, 0.94, 1.0) * half(meniscus);
-            float alpha = clamp(baseAlpha + fresnel * 0.65 + meniscus * 0.45, 0.0, 0.96);
+            half3 rgb = baseTint + rimCol * half(fresnel * 0.96) + half3(0.86, 0.94, 1.0) * half(meniscus);
+            float alpha = clamp(baseAlpha + fresnel * 0.58 + meniscus * 0.35, 0.0, 0.98);
 
-            // Optional interactive active liquid droplet lens
+            // Interactive convex liquid droplet lens around active tab
             if (showDroplet > 0.5 && (pillRect.z - pillRect.x) > 4.0) {
                 float2 pillCenter = float2((pillRect.x + pillRect.z) * 0.5, (pillRect.y + pillRect.w) * 0.5);
                 float2 pillHalf = float2(max((pillRect.z - pillRect.x) * 0.5, 1.0), max((pillRect.w - pillRect.y) * 0.5, 1.0));
@@ -109,11 +111,11 @@ object OverlayLiquidShader {
                     float pillDepth = max(-dPill, 0.0);
                     float pillRim = (1.0 - smoothstep(0.0, 2.5, pillDepth)) * insidePill;
                     float pillTop = pow(max(dot(nPill, topLight), 0.0001), 1.9);
-                    float dropletGlow = pillRim * (0.42 + 0.75 * pillTop) * (0.75 + 0.4 * dropletBoost) * max(specular, 0.4);
-                    float bodyFill = (0.14 + 0.11 * dropletBoost) * insidePill;
+                    float dropletGlow = pillRim * (0.44 + 0.76 * pillTop) * (0.75 + 0.4 * dropletBoost) * max(specular, 0.4);
+                    float bodyFill = (0.16 + 0.12 * dropletBoost) * insidePill;
                     half3 dropletTint = mix(half3(0.92, 0.97, 1.0), prismCol, half(chromatic * 0.35));
                     rgb = mix(rgb, dropletTint, half(bodyFill)) + half3(0.96, 0.99, 1.0) * half(dropletGlow * 0.85);
-                    alpha = clamp(alpha + bodyFill * 0.45 + dropletGlow * 0.55, 0.0, 0.98);
+                    alpha = clamp(alpha + bodyFill * 0.35 + dropletGlow * 0.45, 0.0, 0.99);
                 }
             }
 

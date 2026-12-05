@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.liquidGlassDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "liquid_glass_customizer_prefs"
+    name = "liquid_glass_customizer_prefs_v2"
 )
 
 class LiquidGlassPreferences(private val context: Context) {
@@ -30,6 +30,9 @@ class LiquidGlassPreferences(private val context: Context) {
         val SPECULAR = floatPreferencesKey("specular")
         val TINT_ALPHA = floatPreferencesKey("tint_alpha")
         val INTERACTION_MODE = stringPreferencesKey("interaction_mode")
+        val AUTO_ANCHOR = booleanPreferencesKey("auto_anchor")
+        val FINE_OFFSET_Y_DP = floatPreferencesKey("fine_offset_y_dp")
+        val EDGE_BLEED_DP = floatPreferencesKey("edge_bleed_dp")
         val BOTTOM_OFFSET_DP = floatPreferencesKey("bottom_offset_dp")
         val BAR_HEIGHT_DP = floatPreferencesKey("bar_height_dp")
         val HORIZONTAL_MARGIN_DP = floatPreferencesKey("horizontal_margin_dp")
@@ -44,7 +47,7 @@ class LiquidGlassPreferences(private val context: Context) {
         val interactionMode = OverlayInteractionMode.entries.firstOrNull { it.id == modeId }
             ?: default.interactionMode
         LiquidGlassConfig(
-            presetId = prefs[Keys.PRESET_ID] ?: GlassPreset.CrystalClear.id,
+            presetId = prefs[Keys.PRESET_ID] ?: GlassPreset.ObsidianGlass.id,
             crossWindowBlurPx = prefs[Keys.CROSS_BLUR_PX] ?: default.crossWindowBlurPx,
             refraction = prefs[Keys.REFRACTION] ?: default.refraction,
             blurRadius = prefs[Keys.BLUR_RADIUS] ?: default.blurRadius,
@@ -52,6 +55,9 @@ class LiquidGlassPreferences(private val context: Context) {
             specularIntensity = prefs[Keys.SPECULAR] ?: default.specularIntensity,
             tintAlpha = prefs[Keys.TINT_ALPHA] ?: default.tintAlpha,
             interactionMode = interactionMode,
+            autoAnchorToInstagram = prefs[Keys.AUTO_ANCHOR] ?: default.autoAnchorToInstagram,
+            fineOffsetYDp = prefs[Keys.FINE_OFFSET_Y_DP] ?: default.fineOffsetYDp,
+            edgeBleedDp = prefs[Keys.EDGE_BLEED_DP] ?: default.edgeBleedDp,
             bottomOffsetDp = prefs[Keys.BOTTOM_OFFSET_DP] ?: default.bottomOffsetDp,
             barHeightDp = prefs[Keys.BAR_HEIGHT_DP] ?: default.barHeightDp,
             horizontalMarginDp = prefs[Keys.HORIZONTAL_MARGIN_DP] ?: default.horizontalMarginDp,
@@ -71,6 +77,9 @@ class LiquidGlassPreferences(private val context: Context) {
             prefs[Keys.SPECULAR] = config.specularIntensity
             prefs[Keys.TINT_ALPHA] = config.tintAlpha
             prefs[Keys.INTERACTION_MODE] = config.interactionMode.id
+            prefs[Keys.AUTO_ANCHOR] = config.autoAnchorToInstagram
+            prefs[Keys.FINE_OFFSET_Y_DP] = config.fineOffsetYDp
+            prefs[Keys.EDGE_BLEED_DP] = config.edgeBleedDp
             prefs[Keys.BOTTOM_OFFSET_DP] = config.bottomOffsetDp
             prefs[Keys.BAR_HEIGHT_DP] = config.barHeightDp
             prefs[Keys.HORIZONTAL_MARGIN_DP] = config.horizontalMarginDp

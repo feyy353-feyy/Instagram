@@ -31,22 +31,26 @@
     <string name="badge_grant_action">Aktifkan</string>
 
     <string name="section_interaction_mode">Mode Interaksi di Instagram</string>
-    <string name="mode_passthrough_title">Glass Skin (Tembus Sentuhan)</string>
-    <string name="mode_passthrough_desc">Efek Liquid Glass + blur perangkat keras melapisi bottom bar IG. Sentuhan tembus 100% ke tombol IG asli.</string>
-    <string name="mode_interactive_title">Interactive Liquid Bar (5 Tab)</string>
-    <string name="mode_interactive_desc">Kapsul Liquid Glass lengkap dengan 5 ikon &amp; tetesan cair yang bisa digeser untuk mengontrol tab IG asli.</string>
+    <string name="mode_passthrough_title">Glass Skin (Tembus Sentuhan • Tanpa Ikon Ganda)</string>
+    <string name="mode_passthrough_desc">Memasang bingkai kaca cair &amp; kilau prismatik presisi di atas bar IG tanpa menggandakan ikon. Sentuhan tembus 100% ke tombol IG asli.</string>
+    <string name="mode_interactive_title">Pengganti Penuh Liquid Bar (Tutup Bar Asli)</string>
+    <string name="mode_interactive_desc">Mengunci otomatis ke posisi bar IG, menutup total ikon lama dengan frost blur tinggi, dan menggantinya dengan 5 tab Liquid Glass cair.</string>
 
     <string name="section_shader_presets">Preset &amp; Shader AGSL</string>
     <string name="param_cross_blur">Cross-Window Blur (Android 12+)</string>
     <string name="param_refraction">Refraksi Lensa &amp; Tetesan</string>
     <string name="param_chromatic">Dispersi Prismatik RGB</string>
     <string name="param_specular">Kilau Specular Bevel</string>
-    <string name="param_tint">Opasitas Kaca Gelap</string>
+    <string name="param_tint">Kepadatan Kaca (Tutup Ikon Lama)</string>
 
     <string name="section_calibration">Kalibrasi Posisi di Instagram</string>
-    <string name="calib_bottom_offset">Jarak dari Bawah Layar</string>
-    <string name="calib_bar_height">Tinggi Kapsul</string>
-    <string name="calib_horizontal_margin">Margin Kiri &amp; Kanan</string>
+    <string name="calib_auto_anchor_title">Auto-Kunci ke Bar Instagram Asli</string>
+    <string name="calib_auto_anchor_desc">Otomatis mendeteksi koordinat piksel bar bawah IG agar pas 100% dan hilang otomatis saat buka Story, DM, atau keyboard.</string>
+    <string name="calib_fine_offset_y">Geser Halus Vertikal (Atas/Bawah)</string>
+    <string name="calib_edge_bleed">Ekstra Tutupan Tepi (Anti-Bocor)</string>
+    <string name="calib_bottom_offset">Jarak dari Bawah Layar (Manual)</string>
+    <string name="calib_bar_height">Tinggi Kapsul (Manual)</string>
+    <string name="calib_horizontal_margin">Margin Kiri &amp; Kanan (Manual)</string>
     <string name="calib_corner_radius">Kelengkungan Sudut</string>
     <string name="action_reset_defaults">Reset Pengaturan Default</string>
 

@@ -1,10 +1,18 @@
 package com.example.overlay
 
+import android.graphics.PointF
+import android.graphics.Rect
 import com.example.shader.LiquidGlassConfig
 import com.example.shader.NavTab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+data class DetectedInstagramBar(
+    val boundsInScreen: Rect,
+    val tabCenters: Map<NavTab, PointF> = emptyMap(),
+    val selectedTab: NavTab? = null
+)
 
 /**
  * Process-wide reactive bridge synchronizing MainActivity/ViewModel,
@@ -18,6 +26,9 @@ object OverlayStateHub {
 
     private val _isInstagramForeground = MutableStateFlow(false)
     val isInstagramForeground: StateFlow<Boolean> = _isInstagramForeground.asStateFlow()
+
+    private val _detectedBar = MutableStateFlow<DetectedInstagramBar?>(null)
+    val detectedBar: StateFlow<DetectedInstagramBar?> = _detectedBar.asStateFlow()
 
     private val _isServiceRunning = MutableStateFlow(false)
     val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
@@ -37,6 +48,14 @@ object OverlayStateHub {
 
     fun setInstagramForeground(inForeground: Boolean) {
         _isInstagramForeground.value = inForeground
+        if (!inForeground) {
+            _detectedBar.value = null
+        }
+    }
+
+    fun setDetectedBar(bar: DetectedInstagramBar?) {
+        _detectedBar.value = bar
+        bar?.selectedTab?.let { _activeTab.value = it }
     }
 
     fun setServiceRunning(running: Boolean) {

@@ -96,9 +96,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Foreground Service hosting a real system overlay window (Dialog with TYPE_APPLICATION_OVERLAY)
- * that utilizes Android 12+ hardware cross-window backdrop blur (Window.setBackgroundBlurRadius)
- * clipped to our rounded capsule drawable, layered with our AGSL Liquid Glass Compose shader.
+ * Foreground Service hosting a precision-anchored system overlay window (Dialog with
+ * TYPE_APPLICATION_OVERLAY) using Gravity.TOP|START + FLAG_LAYOUT_IN_SCREEN|FLAG_LAYOUT_NO_LIMITS
+ * so it snaps pixel-for-pixel onto Instagram's real detected bottom bar bounds with ZERO
+ * vertical stacking/double-bar mismatch across all Android OEMs.
  */
 class LiquidGlassOverlayService : Service() {
 
@@ -115,6 +116,9 @@ class LiquidGlassOverlayService : Service() {
     private var composeView: ComposeView? = null
     private var isTemporarilyPassingThrough = false
 
+    private var currentWindowLeftPx = 0
+    private var currentWindowTopPx = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -125,15 +129,21 @@ class LiquidGlassOverlayService : Service() {
         serviceScope.launch {
             combine(
                 OverlayStateHub.config,
-                OverlayStateHub.isInstagramForeground
-            ) { config, isIgForeground ->
-                config to isIgForeground
-            }.collect { (config, isIgForeground) ->
-                val shouldShow = OverlayPermissionHelper.canDrawOverlays(this@LiquidGlassOverlayService) &&
-                    (config.testOverlayEverywhere || (config.isMasterEnabled && isIgForeground))
+                OverlayStateHub.isInstagramForeground,
+                OverlayStateHub.detectedBar
+            ) { config, isIgForeground, detectedBar ->
+                Triple(config, isIgForeground, detectedBar)
+            }.collect { (config, isIgForeground, detectedBar) ->
+                val canDraw = OverlayPermissionHelper.canDrawOverlays(this@LiquidGlassOverlayService)
+                val shouldShow = canDraw && when {
+                    config.testOverlayEverywhere -> true
+                    !config.isMasterEnabled || !isIgForeground -> false
+                    config.autoAnchorToInstagram -> detectedBar != null
+                    else -> true
+                }
 
                 if (shouldShow) {
-                    showOrUpdateOverlay(config)
+                    showOrUpdateOverlay(config, detectedBar)
                 } else {
                     hideOverlay()
                 }
@@ -169,10 +179,15 @@ class LiquidGlassOverlayService : Service() {
         }
 
         val cfg = OverlayStateHub.config.value
-        val shouldShow = cfg.testOverlayEverywhere ||
-            (cfg.isMasterEnabled && OverlayStateHub.isInstagramForeground.value)
+        val detectedBar = OverlayStateHub.detectedBar.value
+        val shouldShow = when {
+            cfg.testOverlayEverywhere -> true
+            !cfg.isMasterEnabled || !OverlayStateHub.isInstagramForeground.value -> false
+            cfg.autoAnchorToInstagram -> detectedBar != null
+            else -> true
+        }
         if (shouldShow) {
-            showOrUpdateOverlay(cfg)
+            showOrUpdateOverlay(cfg, detectedBar)
         }
         return START_STICKY
     }
@@ -184,15 +199,15 @@ class LiquidGlassOverlayService : Service() {
         super.onDestroy()
     }
 
-    private fun showOrUpdateOverlay(config: LiquidGlassConfig) {
+    private fun showOrUpdateOverlay(config: LiquidGlassConfig, detectedBar: DetectedInstagramBar?) {
         if (overlayDialog == null) {
-            createOverlayDialog(config)
+            createOverlayDialog(config, detectedBar)
         } else {
-            applyWindowConfiguration(overlayDialog!!, config)
+            applyWindowConfiguration(overlayDialog!!, config, detectedBar)
         }
     }
 
-    private fun createOverlayDialog(config: LiquidGlassConfig) {
+    private fun createOverlayDialog(config: LiquidGlassConfig, detectedBar: DetectedInstagramBar?) {
         val themedCtx = ContextThemeWrapper(this, android.R.style.Theme_Translucent_NoTitleBar)
         val owner = OverlayLifecycleOwner()
         lifecycleOwner = owner
@@ -209,9 +224,9 @@ class LiquidGlassOverlayService : Service() {
                     FloatingLiquidGlassPill(
                         config = liveConfig,
                         selectedTab = activeTab,
-                        onSelectTab = { tab, rawScreenX, rawScreenY ->
+                        onSelectTab = { tab, localX, localY ->
                             OverlayStateHub.setActiveTab(tab)
-                            dispatchTapThroughToInstagram(tab, rawScreenX, rawScreenY)
+                            dispatchTapThroughToInstagram(tab, localX, localY)
                         }
                     )
                 }
@@ -231,21 +246,60 @@ class LiquidGlassOverlayService : Service() {
             setViewTreeViewModelStoreOwner(owner)
         }
 
-        applyWindowConfiguration(dialog, config)
+        applyWindowConfiguration(dialog, config, detectedBar)
         owner.moveToResumed()
         runCatching { dialog.show() }
         overlayDialog = dialog
     }
 
-    private fun applyWindowConfiguration(dialog: Dialog, config: LiquidGlassConfig) {
+    private fun applyWindowConfiguration(
+        dialog: Dialog,
+        config: LiquidGlassConfig,
+        detectedBar: DetectedInstagramBar?
+    ) {
         val window = dialog.window ?: return
         val density = resources.displayMetrics.density
-        val screenWidthPx = getScreenWidthPx()
-        val horizontalMarginPx = (config.horizontalMarginDp * density).roundToInt()
-        val barWidthPx = (screenWidthPx - horizontalMarginPx * 2).coerceAtLeast((220 * density).roundToInt())
-        val barHeightPx = (config.barHeightDp * density).roundToInt()
-        val bottomOffsetPx = (config.bottomOffsetDp * density).roundToInt()
-        val cornerRadiusPx = (barHeightPx * (config.cornerRadiusPercent / 100f)).coerceAtMost(barHeightPx * 0.5f)
+        val (screenWidthPx, screenHeightPx) = getScreenDimensionsPx()
+        val fineOffsetYPx = (config.fineOffsetYDp * density).roundToInt()
+
+        val barLeftPx: Int
+        val barTopPx: Int
+        val barWidthPx: Int
+        val barHeightPx: Int
+
+        if (!config.testOverlayEverywhere && config.autoAnchorToInstagram && detectedBar != null) {
+            // Exact pixel-lock onto Instagram's real bottom bar bounds + anti-leak edge bleed
+            val bleedPx = if (config.interactionMode == OverlayInteractionMode.InteractiveBar) {
+                (config.edgeBleedDp * density).roundToInt()
+            } else {
+                (1.5f * density).roundToInt()
+            }
+            val r = detectedBar.boundsInScreen
+            val clampedLeft = (r.left - bleedPx).coerceAtLeast(0)
+            val clampedRight = (r.right + bleedPx).coerceAtMost(screenWidthPx)
+            val clampedTop = (r.top - bleedPx + fineOffsetYPx).coerceAtLeast(0)
+            val clampedBottom = (r.bottom + bleedPx + fineOffsetYPx).coerceAtMost(screenHeightPx)
+
+            barLeftPx = clampedLeft
+            barTopPx = clampedTop
+            barWidthPx = (clampedRight - clampedLeft).coerceAtLeast((200 * density).roundToInt())
+            barHeightPx = (clampedBottom - clampedTop).coerceAtLeast((46 * density).roundToInt())
+        } else {
+            // Manual geometry mode (or Live Test Everywhere preview)
+            val horizontalMarginPx = (config.horizontalMarginDp * density).roundToInt()
+            barWidthPx = (screenWidthPx - horizontalMarginPx * 2).coerceAtLeast((220 * density).roundToInt())
+            barHeightPx = (config.barHeightDp * density).roundToInt()
+            val bottomOffsetPx = (config.bottomOffsetDp * density).roundToInt()
+            barLeftPx = horizontalMarginPx
+            barTopPx = (screenHeightPx - bottomOffsetPx - barHeightPx + fineOffsetYPx)
+                .coerceIn(0, (screenHeightPx - barHeightPx).coerceAtLeast(0))
+        }
+
+        currentWindowLeftPx = barLeftPx
+        currentWindowTopPx = barTopPx
+
+        val cornerRadiusPx = (barHeightPx * (config.cornerRadiusPercent / 100f))
+            .coerceAtMost(barHeightPx * 0.5f)
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -261,7 +315,8 @@ class LiquidGlassOverlayService : Service() {
 
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
         val isPassthrough = isTemporarilyPassingThrough ||
             config.interactionMode == OverlayInteractionMode.PassthroughGlass
@@ -277,20 +332,29 @@ class LiquidGlassOverlayService : Service() {
         val pillMask = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerRadiusPx
-            setColor(AndroidColor.argb(4, 14, 18, 28))
+            setColor(AndroidColor.argb(6, 12, 16, 26))
         }
         window.setBackgroundDrawable(pillMask)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setBackgroundBlurRadius(config.crossWindowBlurPx.coerceIn(0, 120))
+            val effectiveBlur = if (config.interactionMode == OverlayInteractionMode.InteractiveBar) {
+                config.crossWindowBlurPx.coerceIn(0, 120)
+            } else {
+                // Keep blur crisp in Passthrough Glass Skin so native IG icons remain legible
+                config.crossWindowBlurPx.coerceAtMost(28).coerceAtLeast(0)
+            }
+            window.setBackgroundBlurRadius(effectiveBlur)
         }
 
-        window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        // Absolute screen-coordinate positioning (immune to OEM nav-bar Gravity.BOTTOM shifts)
+        window.setGravity(Gravity.TOP or Gravity.START)
         window.setLayout(barWidthPx, barHeightPx)
 
         val lp = window.attributes
-        lp.y = bottomOffsetPx
-        lp.x = 0
+        lp.x = barLeftPx
+        lp.y = barTopPx
+        lp.width = barWidthPx
+        lp.height = barHeightPx
         window.attributes = lp
     }
 
@@ -298,26 +362,21 @@ class LiquidGlassOverlayService : Service() {
         if (!OverlayStateHub.isInstagramForeground.value) return
         val dispatcher = OverlayStateHub.onDispatchInstagramTab ?: return
 
-        val config = OverlayStateHub.config.value
-        val density = resources.displayMetrics.density
-        val horizontalMarginPx = config.horizontalMarginDp * density
-        val barHeightPx = config.barHeightDp * density
-        val bottomOffsetPx = config.bottomOffsetDp * density
-        val screenHeightPx = getScreenHeightPx().toFloat()
-
-        val globalX = horizontalMarginPx + localX
-        val globalY = (screenHeightPx - bottomOffsetPx - barHeightPx + localY)
-            .coerceIn(1f, (screenHeightPx - 2f).coerceAtLeast(2f))
+        val globalX = currentWindowLeftPx + localX
+        val globalY = currentWindowTopPx + localY
 
         serviceScope.launch {
-            // Briefly let touches pass through if fallback gesture tap is used
             isTemporarilyPassingThrough = true
-            overlayDialog?.let { applyWindowConfiguration(it, OverlayStateHub.config.value) }
+            overlayDialog?.let {
+                applyWindowConfiguration(it, OverlayStateHub.config.value, OverlayStateHub.detectedBar.value)
+            }
             delay(25)
             dispatcher.invoke(tab, globalX, globalY)
             delay(65)
             isTemporarilyPassingThrough = false
-            overlayDialog?.let { applyWindowConfiguration(it, OverlayStateHub.config.value) }
+            overlayDialog?.let {
+                applyWindowConfiguration(it, OverlayStateHub.config.value, OverlayStateHub.detectedBar.value)
+            }
         }
     }
 
@@ -329,25 +388,15 @@ class LiquidGlassOverlayService : Service() {
         lifecycleOwner = null
     }
 
-    private fun getScreenWidthPx(): Int {
+    private fun getScreenDimensionsPx(): Pair<Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            wm.currentWindowMetrics.bounds.width()
+            val b = wm.currentWindowMetrics.bounds
+            b.width() to b.height()
         } else {
             @Suppress("DEPRECATION")
             val dm = DisplayMetrics().also { wm.defaultDisplay.getMetrics(it) }
-            dm.widthPixels
-        }
-    }
-
-    private fun getScreenHeightPx(): Int {
-        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            wm.currentWindowMetrics.bounds.height()
-        } else {
-            @Suppress("DEPRECATION")
-            val dm = DisplayMetrics().also { wm.defaultDisplay.getMetrics(it) }
-            dm.heightPixels
+            dm.widthPixels to dm.heightPixels
         }
     }
 
@@ -406,7 +455,7 @@ class LiquidGlassOverlayService : Service() {
 private fun FloatingLiquidGlassPill(
     config: LiquidGlassConfig,
     selectedTab: NavTab,
-    onSelectTab: (tab: NavTab, screenX: Float, screenY: Float) -> Unit
+    onSelectTab: (tab: NavTab, localX: Float, localY: Float) -> Unit
 ) {
     val tabs = remember { NavTab.entries }
     val tabCount = tabs.size
@@ -470,6 +519,11 @@ private fun FloatingLiquidGlassPill(
     val horizontalInsetPx = with(density) { 8.dp.toPx() }
     val verticalInsetPx = with(density) { 6.dp.toPx() }
 
+    // Effective tint: keep translucent in Passthrough Glass Skin so native IG icons stay crystal clear
+    val effectiveConfig = remember(config, isInteractive) {
+        if (isInteractive) config else config.copy(tintAlpha = config.tintAlpha.coerceAtMost(0.22f))
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -527,7 +581,7 @@ private fun FloatingLiquidGlassPill(
             )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val barCornerR = (size.height * (config.cornerRadiusPercent / 100f))
+            val barCornerR = (size.height * (effectiveConfig.cornerRadiusPercent / 100f))
                 .coerceAtMost(size.height * 0.5f)
             val innerW = (size.width - horizontalInsetPx * 2f).coerceAtLeast(1f)
             val slotW = innerW / tabCount
@@ -555,19 +609,18 @@ private fun FloatingLiquidGlassPill(
                     barCornerRadiusPx = barCornerR,
                     pillRect = pillRect,
                     pillCornerRadiusPx = pillH * 0.5f,
-                    config = config,
+                    config = effectiveConfig,
                     dropletBoost = dropletBoost,
                     showDroplet = isInteractive,
                     timeSeconds = shaderTime
                 )
                 drawRect(brush = shaderBrush)
             } else {
-                // Crisp multi-layer glass fallback for Android 7-12
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF283044).copy(alpha = (0.28f + config.tintAlpha * 0.5f).coerceIn(0.22f, 0.78f)),
-                            Color(0xFF0E121D).copy(alpha = (0.38f + config.tintAlpha * 0.5f).coerceIn(0.32f, 0.85f))
+                            Color(0xFF1D2230).copy(alpha = (effectiveConfig.tintAlpha + 0.10f).coerceIn(0.14f, 0.94f)),
+                            Color(0xFF0C0F18).copy(alpha = (effectiveConfig.tintAlpha + 0.16f).coerceIn(0.18f, 0.96f))
                         )
                     ),
                     cornerRadius = CornerRadius(barCornerR, barCornerR)
@@ -585,13 +638,13 @@ private fun FloatingLiquidGlassPill(
                         cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
                     )
                 }
-                val rimAlpha = (0.24f + 0.42f * config.specularIntensity).coerceIn(0.15f, 0.72f)
+                val rimAlpha = (0.24f + 0.42f * effectiveConfig.specularIntensity).coerceIn(0.15f, 0.72f)
                 drawRoundRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             PureWhite.copy(alpha = rimAlpha),
-                            IgCyan.copy(alpha = rimAlpha * 0.45f * config.chromaticAberration),
-                            IgMagenta.copy(alpha = rimAlpha * 0.35f * config.chromaticAberration),
+                            IgCyan.copy(alpha = rimAlpha * 0.45f * effectiveConfig.chromaticAberration),
+                            IgMagenta.copy(alpha = rimAlpha * 0.35f * effectiveConfig.chromaticAberration),
                             PureWhite.copy(alpha = rimAlpha * 0.65f)
                         )
                     ),

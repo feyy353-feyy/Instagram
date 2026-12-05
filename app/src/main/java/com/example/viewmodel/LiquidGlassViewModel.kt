@@ -138,7 +138,22 @@ class LiquidGlassViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectInteractionMode(mode: OverlayInteractionMode) {
-        applyAndPersist(_uiState.value.config.copy(interactionMode = mode))
+        val current = _uiState.value.config
+        val adjusted = when (mode) {
+            OverlayInteractionMode.PassthroughGlass -> current.copy(
+                interactionMode = mode,
+                presetId = GlassPreset.ClearSkin.id,
+                crossWindowBlurPx = GlassPreset.ClearSkin.blurPx,
+                tintAlpha = GlassPreset.ClearSkin.tintAlpha
+            )
+            OverlayInteractionMode.InteractiveBar -> current.copy(
+                interactionMode = mode,
+                presetId = GlassPreset.ObsidianGlass.id,
+                crossWindowBlurPx = GlassPreset.ObsidianGlass.blurPx,
+                tintAlpha = GlassPreset.ObsidianGlass.tintAlpha
+            )
+        }
+        applyAndPersist(adjusted)
     }
 
     fun selectPreset(preset: GlassPreset) {
@@ -149,8 +164,8 @@ class LiquidGlassViewModel(application: Application) : AndroidViewModel(applicat
         applyAndPersist(
             _uiState.value.config.copy(
                 presetId = "custom",
-                crossWindowBlurPx = blurPx.coerceIn(0, 100),
-                blurRadius = (blurPx / 100f).coerceIn(0f, 1f)
+                crossWindowBlurPx = blurPx.coerceIn(0, 110),
+                blurRadius = (blurPx / 110f).coerceIn(0f, 1f)
             )
         )
     }
@@ -175,8 +190,20 @@ class LiquidGlassViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateTintAlpha(value: Float) {
         applyAndPersist(
-            _uiState.value.config.copy(presetId = "custom", tintAlpha = value.coerceIn(0f, 0.85f))
+            _uiState.value.config.copy(presetId = "custom", tintAlpha = value.coerceIn(0f, 0.95f))
         )
+    }
+
+    fun updateAutoAnchor(enabled: Boolean) {
+        applyAndPersist(_uiState.value.config.copy(autoAnchorToInstagram = enabled))
+    }
+
+    fun updateFineOffsetYDp(dp: Float) {
+        applyAndPersist(_uiState.value.config.copy(fineOffsetYDp = dp.coerceIn(-24f, 24f)))
+    }
+
+    fun updateEdgeBleedDp(dp: Float) {
+        applyAndPersist(_uiState.value.config.copy(edgeBleedDp = dp.coerceIn(0f, 10f)))
     }
 
     fun updateBottomOffsetDp(dp: Float) {

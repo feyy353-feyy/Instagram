@@ -17,15 +17,18 @@ enum class OverlayInteractionMode(val id: String) {
 
 @Immutable
 data class LiquidGlassConfig(
-    val presetId: String = GlassPreset.CrystalClear.id,
-    val crossWindowBlurPx: Int = 46,
-    val refraction: Float = 0.78f,
-    val blurRadius: Float = 0.42f,
-    val chromaticAberration: Float = 0.76f,
-    val specularIntensity: Float = 0.90f,
-    val tintAlpha: Float = 0.18f,
+    val presetId: String = GlassPreset.ObsidianGlass.id,
+    val crossWindowBlurPx: Int = 88,
+    val refraction: Float = 0.80f,
+    val blurRadius: Float = 0.72f,
+    val chromaticAberration: Float = 0.78f,
+    val specularIntensity: Float = 0.92f,
+    val tintAlpha: Float = 0.78f,
     val isSolidComparison: Boolean = false,
     val interactionMode: OverlayInteractionMode = OverlayInteractionMode.InteractiveBar,
+    val autoAnchorToInstagram: Boolean = true,
+    val fineOffsetYDp: Float = 0f,
+    val edgeBleedDp: Float = 4f,
     val bottomOffsetDp: Float = 14f,
     val barHeightDp: Float = 62f,
     val horizontalMarginDp: Float = 16f,
@@ -44,55 +47,55 @@ enum class GlassPreset(
     val specular: Float,
     val tintAlpha: Float
 ) {
-    CrystalClear(
-        id = "crystal_clear",
-        label = "Crystal",
-        blurPx = 46,
-        refraction = 0.78f,
-        blurRadius = 0.36f,
-        chromatic = 0.76f,
-        specular = 0.90f,
-        tintAlpha = 0.16f
+    ObsidianGlass(
+        id = "obsidian_glass",
+        label = "Obsidian Cover",
+        blurPx = 88,
+        refraction = 0.80f,
+        blurRadius = 0.72f,
+        chromatic = 0.78f,
+        specular = 0.92f,
+        tintAlpha = 0.78f
     ),
-    ObsidianFrost(
-        id = "obsidian_frost",
-        label = "Obsidian",
-        blurPx = 64,
-        refraction = 0.58f,
-        blurRadius = 0.65f,
-        chromatic = 0.45f,
-        specular = 0.75f,
-        tintAlpha = 0.42f
-    ),
-    PrismAqua(
-        id = "prism_aqua",
+    PrismLiquid(
+        id = "prism_liquid",
         label = "Prism RGB",
-        blurPx = 38,
+        blurPx = 92,
         refraction = 0.96f,
-        blurRadius = 0.24f,
+        blurRadius = 0.68f,
         chromatic = 1.0f,
         specular = 1.0f,
-        tintAlpha = 0.12f
+        tintAlpha = 0.74f
     ),
-    VelvetSatin(
-        id = "velvet_satin",
-        label = "Satin",
-        blurPx = 76,
-        refraction = 0.46f,
-        blurRadius = 0.86f,
-        chromatic = 0.30f,
-        specular = 0.62f,
-        tintAlpha = 0.30f
-    ),
-    UltraClear(
-        id = "ultra_clear",
-        label = "Ultra Clear",
-        blurPx = 28,
-        refraction = 0.88f,
-        blurRadius = 0.18f,
+    CrystalFrost(
+        id = "crystal_frost",
+        label = "Crystal Frost",
+        blurPx = 96,
+        refraction = 0.74f,
+        blurRadius = 0.84f,
         chromatic = 0.62f,
+        specular = 0.88f,
+        tintAlpha = 0.68f
+    ),
+    MidnightSatin(
+        id = "midnight_satin",
+        label = "Velvet Dark",
+        blurPx = 100,
+        refraction = 0.56f,
+        blurRadius = 0.92f,
+        chromatic = 0.35f,
+        specular = 0.70f,
+        tintAlpha = 0.86f
+    ),
+    ClearSkin(
+        id = "clear_skin",
+        label = "Clear Skin",
+        blurPx = 28,
+        refraction = 0.86f,
+        blurRadius = 0.24f,
+        chromatic = 0.75f,
         specular = 0.95f,
-        tintAlpha = 0.08f
+        tintAlpha = 0.16f
     );
 
     fun applyTo(base: LiquidGlassConfig): LiquidGlassConfig = base.copy(

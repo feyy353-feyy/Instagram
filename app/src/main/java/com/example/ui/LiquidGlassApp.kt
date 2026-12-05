@@ -280,6 +280,9 @@ fun LiquidGlassApp(
                         item(key = "calibration_card") {
                             CalibrationStudioCard(
                                 config = uiState.config,
+                                onAutoAnchorChange = viewModel::updateAutoAnchor,
+                                onFineOffsetYChange = viewModel::updateFineOffsetYDp,
+                                onEdgeBleedChange = viewModel::updateEdgeBleedDp,
                                 onBottomOffsetChange = viewModel::updateBottomOffsetDp,
                                 onBarHeightChange = viewModel::updateBarHeightDp,
                                 onHorizontalMarginChange = viewModel::updateHorizontalMarginDp,
@@ -958,7 +961,7 @@ private fun ShaderPresetsAndSlidersCard(
             label = stringResource(R.string.param_cross_blur),
             valueText = "${config.crossWindowBlurPx} px",
             value = config.crossWindowBlurPx.toFloat(),
-            valueRange = 0f..100f,
+            valueRange = 0f..110f,
             accent = IgCyan,
             testTagName = "slider_cross_blur",
             onValueChange = { onCrossBlurChange(it.roundToInt()) }
@@ -994,7 +997,7 @@ private fun ShaderPresetsAndSlidersCard(
             label = stringResource(R.string.param_tint),
             valueText = "${(config.tintAlpha * 100f).roundToInt()}%",
             value = config.tintAlpha,
-            valueRange = 0f..0.85f,
+            valueRange = 0f..0.95f,
             accent = SoftSilver,
             testTagName = "slider_tint",
             onValueChange = onTintChange
@@ -1005,6 +1008,9 @@ private fun ShaderPresetsAndSlidersCard(
 @Composable
 private fun CalibrationStudioCard(
     config: LiquidGlassConfig,
+    onAutoAnchorChange: (Boolean) -> Unit,
+    onFineOffsetYChange: (Float) -> Unit,
+    onEdgeBleedChange: (Float) -> Unit,
     onBottomOffsetChange: (Float) -> Unit,
     onBarHeightChange: (Float) -> Unit,
     onHorizontalMarginChange: (Float) -> Unit,
@@ -1027,32 +1033,61 @@ private fun CalibrationStudioCard(
             color = PureWhite
         )
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(DeepCanvas)
+                .border(
+                    1.dp,
+                    if (config.autoAnchorToInstagram) IgCyan.copy(alpha = 0.55f) else SubtleDivider,
+                    RoundedCornerShape(14.dp)
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.calib_auto_anchor_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = PureWhite
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.calib_auto_anchor_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSlate
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = config.autoAnchorToInstagram,
+                onCheckedChange = onAutoAnchorChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = ObsidianBlack,
+                    checkedTrackColor = IgCyan
+                ),
+                modifier = Modifier.testTag("switch_auto_anchor")
+            )
+        }
+
         StudioSliderRow(
-            label = stringResource(R.string.calib_bottom_offset),
-            valueText = "${config.bottomOffsetDp.roundToInt()} dp",
-            value = config.bottomOffsetDp,
-            valueRange = 0f..64f,
+            label = stringResource(R.string.calib_fine_offset_y),
+            valueText = "${config.fineOffsetYDp.roundToInt()} dp",
+            value = config.fineOffsetYDp,
+            valueRange = -24f..24f,
             accent = IgCyan,
-            testTagName = "slider_bottom_offset",
-            onValueChange = onBottomOffsetChange
+            testTagName = "slider_fine_offset_y",
+            onValueChange = onFineOffsetYChange
         )
         StudioSliderRow(
-            label = stringResource(R.string.calib_bar_height),
-            valueText = "${config.barHeightDp.roundToInt()} dp",
-            value = config.barHeightDp,
-            valueRange = 50f..78f,
+            label = stringResource(R.string.calib_edge_bleed),
+            valueText = "+${config.edgeBleedDp.roundToInt()} dp",
+            value = config.edgeBleedDp,
+            valueRange = 0f..10f,
             accent = IgMagenta,
-            testTagName = "slider_bar_height",
-            onValueChange = onBarHeightChange
-        )
-        StudioSliderRow(
-            label = stringResource(R.string.calib_horizontal_margin),
-            valueText = "${config.horizontalMarginDp.roundToInt()} dp",
-            value = config.horizontalMarginDp,
-            valueRange = 8f..36f,
-            accent = IgAmber,
-            testTagName = "slider_horizontal_margin",
-            onValueChange = onHorizontalMarginChange
+            testTagName = "slider_edge_bleed",
+            onValueChange = onEdgeBleedChange
         )
         StudioSliderRow(
             label = stringResource(R.string.calib_corner_radius),
@@ -1063,6 +1098,36 @@ private fun CalibrationStudioCard(
             testTagName = "slider_corner_radius",
             onValueChange = { onCornerRadiusChange(it.roundToInt()) }
         )
+
+        if (!config.autoAnchorToInstagram) {
+            StudioSliderRow(
+                label = stringResource(R.string.calib_bottom_offset),
+                valueText = "${config.bottomOffsetDp.roundToInt()} dp",
+                value = config.bottomOffsetDp,
+                valueRange = 0f..64f,
+                accent = IgCyan,
+                testTagName = "slider_bottom_offset",
+                onValueChange = onBottomOffsetChange
+            )
+            StudioSliderRow(
+                label = stringResource(R.string.calib_bar_height),
+                valueText = "${config.barHeightDp.roundToInt()} dp",
+                value = config.barHeightDp,
+                valueRange = 50f..78f,
+                accent = IgMagenta,
+                testTagName = "slider_bar_height",
+                onValueChange = onBarHeightChange
+            )
+            StudioSliderRow(
+                label = stringResource(R.string.calib_horizontal_margin),
+                valueText = "${config.horizontalMarginDp.roundToInt()} dp",
+                value = config.horizontalMarginDp,
+                valueRange = 8f..36f,
+                accent = IgAmber,
+                testTagName = "slider_horizontal_margin",
+                onValueChange = onHorizontalMarginChange
+            )
+        }
 
         OutlinedButton(
             onClick = onResetDefaults,
